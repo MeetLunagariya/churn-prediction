@@ -39,10 +39,9 @@ mode_label = "API mode → " + API_URL if API_URL else "embedded mode (in-proces
 st.caption(mode_label)
 
 
-@st.cache_resource(show_spinner="Downloading dataset…")
+@st.cache_resource(show_spinner="Checking dataset…")
 def ensure_dataset() -> Path:
-    if not RAW_CSV.exists():
-        subprocess.check_call([sys.executable, "scripts/download_data.py"])
+    subprocess.check_call([sys.executable, "scripts/download_data.py"])
     return RAW_CSV
 
 
@@ -170,8 +169,8 @@ if mode == "Customer lookup":
     )
     row = customers[customers["customerID"] == selected_id].iloc[0]
     customer_payload = {
-        col: (None if pd.isna(row[col]) else row[col])
-        for col in customers.columns
+        col: (None if pd.isna(value) else value)
+        for col, value in row.to_dict().items()
         if col != "Churn"
     }
 

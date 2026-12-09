@@ -6,7 +6,7 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Live demo:** _deploy your own via_ [`docs/deployment.md`](docs/deployment.md) (Streamlit Community Cloud — 3 min, free). **Local:** `make docker` → :8000 + :8501. **API docs:** `/docs` (OpenAPI). **Model card:** [reports/model_card.md](reports/model_card.md).
+Use the bundled model to [score a sample customer](#quickstart). See the [model card](reports/model_card.md) for evaluation results and the [deployment guide](docs/deployment.md) to run the dashboard.
 
 ## Why this project
 
@@ -88,16 +88,6 @@ Full breakdown: [reports/model_card.md](reports/model_card.md).
                                        └───────────────┘
 ```
 
-### Run locally
-
-```bash
-make build                # train + save calibrated HGB to models/churn_v1.joblib
-make serve                # FastAPI on :8000 (rebuilds artifact first)
-make app                  # Streamlit on :8501 (separate terminal)
-# or, in one command:
-make docker               # docker compose up --build
-```
-
 ### API endpoints
 
 | Method | Path | Purpose |
@@ -112,18 +102,10 @@ make docker               # docker compose up --build
 Pydantic v2 schemas reject malformed inputs with 422 at the request boundary.
 Structured JSON logs via structlog include request IDs and latency.
 
-### Example
-
-```bash
-curl -s -X POST http://localhost:8000/predict \
-  -H "Content-Type: application/json" \
-  -d @tests/fixtures/sample_customer.json | jq
-```
-
 ## Approach
 
 1. **Data contract** with [pandera](https://pandera.readthedocs.io/); deterministic stratified splits.
-2. **Baseline** logistic regression; **production model** LightGBM tuned via Optuna with nested CV.
+2. **Baseline and production models.** Compare logistic regression with scikit-learn’s histogram-based gradient boosting classifier. See [the model selection decision](docs/decisions/0002-hgb-over-lightgbm.md).
 3. **Calibration** with isotonic regression; ECE reported pre/post.
 4. **Decision threshold** chosen to maximize expected utility under an explicit cost matrix.
 5. **Explainability** via SHAP — global feature impact and per-customer waterfalls.
@@ -132,28 +114,48 @@ curl -s -X POST http://localhost:8000/predict \
 
 ## Quickstart
 
+With Git and uv installed, start the API from the repository root. It loads the checked-in model and metadata.
+
 ```bash
 git clone https://github.com/MeetLunagariya/churn-prediction.git
 cd churn-prediction
-make install     # uv sync + pre-commit hooks
-make data        # download dataset (~1 MB)
-make test        # run unit tests (15 tests, 93% coverage)
-make train       # train baseline LR + log to MLflow
+uv run --locked uvicorn churn.serving.api:app --port 8000
 ```
 
-Inspect runs:
+In a second terminal in the same directory, score the example customer and request the three features with the largest contributions to the model score.
 
 ```bash
-uv run mlflow ui --backend-store-uri ./mlruns
+curl --fail --silent --show-error -H 'Content-Type: application/json' \
+  --data-binary @tests/fixtures/sample_customer.json http://localhost:8000/predict
+curl --fail --silent --show-error -H 'Content-Type: application/json' \
+  --data-binary @tests/fixtures/sample_customer.json 'http://localhost:8000/explain?top_k=3'
 ```
 
-Later milestones add:
+Both responses identify customer `demo-001`. The prediction includes the estimated churn probability and decision threshold. The explanation ranks features by the magnitude of their SHAP contributions.
+
+### Evaluate a retention policy with your own predictions
+
+The Python package also exposes the cost calculation independently of the fitted model. In the project environment, pass observed churn labels and probabilities from your own validation set. For these two illustrative customers, a threshold of 0.2 selects the first customer. Under the example's assumed $500 saving and $50 offer cost, the estimated utility is $450.
+
+```python
+from churn.models.threshold import expected_utility
+
+utility = expected_utility(
+    [1, 0], [0.30, 0.05], threshold=0.2, savings_per_save=500, retention_cost=50
+)
+assert utility == 450
+```
+
+## Contributing
+
+Install the development tools and run the API contract tests against the bundled model.
 
 ```bash
-make serve       # FastAPI on :8000   (Week 4)
-make app         # Streamlit on :8501 (Week 4)
-make docker      # docker compose stack
+make install
+uv run --locked --extra dev pytest tests/test_api.py
 ```
+
+For work on training or data loading, run `make data` to fetch and verify the dataset, then `make test`. To report an integration problem, include a synthetic example input, the command you ran, and the result you expected. If your project uses the API, a link to the integration helps maintainers understand which behavior you rely on. [Project issues](https://github.com/MeetLunagariya/churn-prediction/issues)
 
 ## Notebooks
 

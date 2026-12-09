@@ -5,13 +5,14 @@ your needs.
 
 ## 1. Local — `make docker`
 
-Brings up the full stack (FastAPI on :8000 + Streamlit on :8501) via
-docker-compose. The Streamlit container runs in API mode (talks to the
-api container via `CHURN_API_URL=http://api:8000`).
+Brings up FastAPI on port 8000 and Streamlit on port 8501. The
+dashboard reads the customer dataset from a read-only bind mount, so
+download the verified CSV on the host before starting Compose.
 
 ```bash
 git clone https://github.com/MeetLunagariya/churn-prediction.git
 cd churn-prediction
+make data        # requires uv on the host
 make docker      # build + start both services
 ```
 
