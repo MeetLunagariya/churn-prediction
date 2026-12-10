@@ -46,6 +46,17 @@ The dashboard fetches the dataset on first run (the download is small,
 Deploys the API service. Useful if you want to point external clients
 or an external Streamlit instance at a live `/predict` URL.
 
+To try the same standalone image locally, run these commands from the repository root.
+The image includes the fitted model and its metadata.
+
+```bash
+docker build -t churn-api .
+docker run --rm -p 127.0.0.1:8000:8000 churn-api
+```
+
+In a second terminal, use the [sample prediction request](../README.md#quickstart).
+The container becomes healthy when `/model/info` can serve the loaded model's metadata.
+
 ### Render (browser-only setup)
 
 1. Sign in to https://render.com with GitHub.
@@ -56,8 +67,8 @@ or an external Streamlit instance at a live `/predict` URL.
    - **Branch:** `main`
    - **Region:** closest to you
    - **Instance type:** Free
-4. Render auto-detects the Dockerfile and builds the image. The HEALTHCHECK
-   hits `/health`; once it's green, your API is live at
+4. Set the service health check path to `/model/info`. Once the service
+   is healthy, your API is live at
    `https://<service-name>.onrender.com`.
 
 Caveats: the Render free tier sleeps after ~15 min of inactivity, so the

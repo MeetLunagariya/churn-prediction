@@ -42,16 +42,15 @@ COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/src /app/src
 COPY --from=builder /app/scripts /app/scripts
 COPY --from=builder /app/configs /app/configs
+COPY models/churn_v1.joblib models/churn_v1.json /app/models/
 
-# Model artifact is expected to be mounted or built at runtime — see
-# docker-compose.yml. Adding `models/` here keeps the path resolvable.
-RUN mkdir -p /app/models /app/data /app/mlruns && chown -R app:app /app
+RUN mkdir -p /app/data /app/mlruns && chown -R app:app /app
 
 USER app
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import httpx; httpx.get('http://localhost:8000/health', timeout=3).raise_for_status()" || exit 1
+    CMD python -c "import httpx; httpx.get('http://localhost:8000/model/info', timeout=3).raise_for_status()" || exit 1
 
 CMD ["uvicorn", "churn.serving.api:app", "--host", "0.0.0.0", "--port", "8000"]
